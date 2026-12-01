@@ -92,7 +92,7 @@ st.header("🔎 Transaction Risk Analyzer")
 
 @st.cache_data
 def load_data():
-    return pd.read_csv(BASE_DIR / "creditcard.csv")
+    return pd.read_csv(BASE_DIR / "creditcard_sample.csv")
 
 
 df = load_data()
