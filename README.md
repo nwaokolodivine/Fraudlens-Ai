@@ -140,4 +140,4 @@ AI Engineer | Machine Learning Engineer | Generative AI & FinTech Systems
 
 ---
 
-*FraudLens AI — Bringing intelligent detection to financial security.*
+*FraudLens AI — Bringing intelligent detection to financial security.
