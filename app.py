@@ -145,6 +145,210 @@ if st.button("🚨 Analyze Transaction", type="primary"):
 
 st.divider()
 
+# Bulk Transaction Analysis
+st.header("📂 Bulk Transaction Analysis")
+
+st.write(
+    "Upload a CSV file containing transaction records. "
+    "FraudLens AI will analyse each transaction and generate "
+    "individual fraud predictions and risk scores."
+)
+
+uploaded_file = st.file_uploader(
+    "Upload transaction records",
+    type=["csv"],
+    help="Your CSV must contain all features required by the trained model."
+)
+
+if uploaded_file is not None:
+
+    try:
+        uploaded_df = pd.read_csv(uploaded_file)
+
+        st.subheader("Uploaded Dataset")
+        st.write(f"Total records: {len(uploaded_df):,}")
+        st.dataframe(uploaded_df.head(10), use_container_width=True)
+
+        # Remove target column if the dataset contains it
+        prediction_df = uploaded_df.drop(
+            columns=["Class"],
+            errors="ignore"
+        )
+
+        # Check required model features
+        missing_features = [
+            feature for feature in feature_names
+            if feature not in prediction_df.columns
+        ]
+
+        if missing_features:
+            st.error(
+                "Your file is missing required model features: "
+                + ", ".join(missing_features)
+            )
+
+            st.info(
+                "Please upload a dataset containing all the "
+                "features expected by the FraudLens AI model."
+            )
+
+        else:
+
+            if st.button(
+                "🚨 Analyse All Transactions",
+                type="primary"
+            ):
+
+                # Arrange columns in the exact training order
+                input_df = prediction_df[feature_names].copy()
+
+                # Convert features to numeric values
+                input_df = input_df.apply(
+                    pd.to_numeric,
+                    errors="coerce"
+                )
+
+                # Validate missing and invalid values
+                if input_df.isnull().any().any():
+
+                    st.error(
+                        "Your dataset contains missing or "
+                        "non-numeric values in required features. "
+                        "Please clean the dataset and try again."
+                    )
+
+                else:
+
+                    with st.spinner(
+                        "Analysing transactions..."
+                    ):
+
+                        # Apply the original trained scaler
+                        input_df[["Time", "Amount"]] = (
+                            scaler.transform(
+                                input_df[["Time", "Amount"]]
+                            )
+                        )
+
+                        # Generate fraud probabilities
+                        probabilities = model.predict_proba(
+                            input_df
+                        )[:, 1]
+
+                        # Generate risk scores
+                        risk_scores = probabilities * 100
+
+                        # Assign risk categories
+                        risk_levels = []
+                        recommended_actions = []
+
+                        for score in risk_scores:
+
+                            if score < 25:
+                                risk_levels.append("LOW")
+                                recommended_actions.append("Approve")
+
+                            elif score < 50:
+                                risk_levels.append("MODERATE")
+                                recommended_actions.append("Monitor")
+
+                            elif score < 75:
+                                risk_levels.append("HIGH")
+                                recommended_actions.append("Flag for review")
+
+                            else:
+                                risk_levels.append("CRITICAL")
+                                recommended_actions.append(
+                                    "Prioritize investigation"
+                                )
+
+                        # Build results table
+                        results_df = uploaded_df.drop(
+                            columns=["Class"],
+                            errors="ignore"
+                        ).copy()
+
+                        results_df["Fraud Probability (%)"] = (
+                            probabilities * 100
+                        ).round(2)
+
+                        results_df["Risk Score"] = (
+                            risk_scores
+                        ).round(2)
+
+                        results_df["Risk Level"] = risk_levels
+
+                        results_df["Model Decision"] = [
+                            "FRAUD" if probability >= threshold
+                            else "LEGITIMATE"
+                            for probability in probabilities
+                        ]
+
+                        results_df["Recommended Action"] = (
+                            recommended_actions
+                        )
+
+                    st.success(
+                        "Transaction analysis completed!"
+                    )
+
+                    # Summary metrics
+                    total = len(results_df)
+
+                    fraud_count = (
+                        results_df["Model Decision"] == "FRAUD"
+                    ).sum()
+
+                    legitimate_count = total - fraud_count
+
+                    high_risk_count = (
+                        results_df["Risk Level"].isin(
+                            ["HIGH", "CRITICAL"]
+                        )
+                    ).sum()
+
+                    col1, col2, col3, col4 = st.columns(4)
+
+                    col1.metric("Total Transactions", f"{total:,}")
+                    col2.metric("Flagged as Fraud", f"{fraud_count:,}")
+                    col3.metric("Legitimate", f"{legitimate_count:,}")
+                    col4.metric("High/Critical Risk", f"{high_risk_count:,}")
+
+                    st.divider()
+
+                    st.subheader("Transaction Analysis Results")
+
+                    st.dataframe(
+                        results_df,
+                        use_container_width=True
+                    )
+
+                    st.subheader("Risk Distribution")
+
+                    risk_distribution = (
+                        results_df["Risk Level"]
+                        .value_counts()
+                    )
+
+                    st.bar_chart(risk_distribution)
+
+                    # Download report
+                    csv_report = results_df.to_csv(
+                        index=False
+                    ).encode("utf-8")
+
+                    st.download_button(
+                        label="📥 Download Fraud Analysis Report",
+                        data=csv_report,
+                        file_name="fraudlens_analysis_report.csv",
+                        mime="text/csv"
+                    )
+
+    except Exception as e:
+        st.error(f"An error occurred while processing the file: {e}")
+
+st.divider()
+
 # Feature importance
 st.header("📊 Model Feature Importance")
 
